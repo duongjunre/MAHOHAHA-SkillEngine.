@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'MAHOHAHA-SkillEngine-GitHub-Build.zip'
+      - '**.zip'
 
 jobs:
   build:
@@ -15,7 +15,22 @@ jobs:
 
       - name: Extract source
         run: |
-          unzip -q MAHOHAHA-SkillEngine-GitHub-Build.zip -d source
+          mkdir -p source
+          FOUND=false
+          for file in ./*.zip; do
+            [ -f "$file" ] || continue
+            unzip -oq "$file" -d source
+            if find source -name pom.xml -print -quit | grep -q pom.xml; then
+              FOUND=true
+              break
+            fi
+          done
+          if [ "$FOUND" != "true" ]; then
+            echo "Khong tim thay pom.xml trong cac file ZIP"
+            exit 1
+          fi
+          POM=$(find source -name pom.xml -print -quit)
+          echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -25,11 +40,12 @@ jobs:
 
       - name: Build plugin
         run: |
-          cd source/MAHOHAHA-SkillEngine-Source
+          cd "$PROJECT_DIR"
           mvn -B clean package
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: MAHOHAHA-SkillEngine
-          path: source/MAHOHAHA-SkillEngine-Source/target/*.jar
+          path: source/**/target/*.jar
+          if-no-files-found: error
